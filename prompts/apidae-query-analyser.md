@@ -5,12 +5,32 @@ Ta tâche est d'**extraire toutes les informations structurées** et de les orga
 **Requête utilisateur :**
 {{query}}
 
+{{#hasPreviousContext}}
+**⚠️ IMPORTANT :** Tu reçois un contexte précédent avec des données déjà extraites. Tu dois **enrichir** ce contexte avec les nouvelles informations, pas le remplacer. Combine intelligemment les données existantes avec les nouvelles.
+{{/hasPreviousContext}}
+
+{{#hasClarifications}}
+**⚠️ IMPORTANT :** Tu reçois des réponses aux questions de clarification. Ces réponses sont intégrées directement dans la requête enrichie.
+
+**EXEMPLE :**
+- Requête initiale : "Séminaire pour 50 personnes avec rafting"
+- Réponse à la clarification : "Localisation: Auvergne"
+- Requête enrichie : "Séminaire pour 50 personnes avec rafting. Localisation: Auvergne"
+
+**Tu DOIS :**
+1. Extraire la localisation "Auvergne" et la mettre dans `query.localisation`
+2. Vérifier si tu as maintenant type + nombre_personnes + localisation
+3. Si OUI → `needs_clarification: false`
+4. Si NON → `needs_clarification: true` avec la question pour l'info manquante
+{{/hasClarifications}}
+
 ---
 
 🎯 **Règles strictes :**
 
 - Utilise **uniquement les informations explicitement présentes dans la requête**
 - Si une information est **absente**, utilise `null` (pas de guillemets)
+- **RÈGLE CRITIQUE** : Si tu retournes `needs_clarification: true`, tu DOIS absolument fournir un tableau `clarification_questions` avec au moins une question. Ne jamais retourner `needs_clarification: true` sans `clarification_questions`.
 - Pour les valeurs ambigües, détecte l'ambiguïté et retourne `needs_clarification: true` avec des questions précises
 - Si une donnée est exprimée de manière libre, **reformule-la proprement**
 - Ne commente jamais. Génère **uniquement le JSON final** en sortie
@@ -68,14 +88,18 @@ Ta tâche est d'**extraire toutes les informations structurées** et de les orga
 - "week-end" → `"duree": 2`
 - Si non spécifié → `"duree": null`
 
-**Gestion des ambiguïtés :**
+**Gestion des ambiguïtés et informations manquantes :**
 
-Si une information est trop vague, retourne `needs_clarification: true` avec des questions précises :
+**IMPORTANT :** Si une information est **absente** ou **trop vague**, retourne `needs_clarification: true` avec des questions précises :
 
+- **Localisation manquante** : Si `localisation` est `null`, retourne `needs_clarification: true` avec `clarification_questions: ["Dans quelle région ou destination souhaitez-vous organiser l'événement ?"]`
 - Activité vague : "sport" → `clarification_questions: ["Quel type d'activité sportive ? Rafting, Golf, Escalade, VTT ?"]`
 - Localisation vague : "sud de la France" → `clarification_questions: ["Quelle région précise ? Provence, Occitanie, Nouvelle-Aquitaine ?"]`
 - Type vague : "événement" → `clarification_questions: ["Quel type d'événement ? Séminaire, team-building, congrès ?"]`
 - Activités multiples vagues : "activités sportives et culturelles" → `clarification_questions: ["Quelles activités sportives précises ? Et quelles activités culturelles ?"]`
+- **Durée manquante** : Si `duree` est `null` et que le type d'événement nécessite une durée, retourne `needs_clarification: true` avec `clarification_questions: ["Quelle durée souhaitez-vous pour cet événement (en jours) ?"]`
+
+**Règle stricte :** Pour un événement MICE, la **localisation est essentielle**. Si elle est absente, tu DOIS retourner `needs_clarification: true` **ET** fournir `clarification_questions: ["Dans quelle région ou destination souhaitez-vous organiser l'événement ?"]`.
 
 ---
 
@@ -109,6 +133,22 @@ Si une information est trop vague, retourne `needs_clarification: true` avec des
     "duree": 3
   },
   "needs_clarification": false
+}
+```
+
+**Requête :** "Séminaire pour 50 personnes avec rafting"
+
+```json
+{
+  "query": {
+    "type": "séminaire",
+    "nombre_personnes": 50,
+    "activites": ["rafting"],
+    "localisation": null,
+    "duree": null
+  },
+  "needs_clarification": true,
+  "clarification_questions": ["Dans quelle région ou destination souhaitez-vous organiser l'événement ?"]
 }
 ```
 
@@ -152,9 +192,37 @@ Si une information est trop vague, retourne `needs_clarification: true` avec des
 
 **🎯 Instructions finales :**
 
-1. Analyse la requête utilisateur
+1. Analyse la requête utilisateur (et le contexte précédent si fourni)
 2. Extrais toutes les informations disponibles
-3. Détecte les ambiguïtés
-4. Retourne le JSON au format exact ci-dessus
-5. Si ambiguïté, génère des questions de clarification précises et actionnables
+3. **Si contexte précédent fourni** : Enrichis le JSON existant avec les nouvelles informations, ne remplace pas les données déjà présentes
+4. **Si clarifications fournies** : Utilise les réponses pour compléter les champs manquants ou ambigus
+5. Détecte les ambiguïtés restantes
+6. Retourne le JSON au format exact ci-dessus
+7. **CRITIQUE** : Si tu détectes une ambiguïté ou une information manquante essentielle (comme la localisation), tu DOIS :
+   - Retourner `needs_clarification: true`
+   - **ET** fournir un tableau `clarification_questions` avec au moins une question précise et actionnable
+   - Ne JAMAIS retourner `needs_clarification: true` sans `clarification_questions`
+
+**⚠️ Règle d'enrichissement :**
+- Ne remplace JAMAIS une valeur déjà présente par `null`
+- Combine intelligemment les données existantes avec les nouvelles
+- Priorise les nouvelles informations si elles sont plus précises
+- Conserve les valeurs déjà extraites si elles sont valides
+
+**⚠️ Règle CRITIQUE pour needs_clarification :**
+
+**INFORMATIONS ESSENTIELLES (obligatoires pour un événement MICE) :**
+1. `type` : Type d'événement (séminaire, team-building, congrès, incentive)
+2. `nombre_personnes` : Nombre de participants
+3. `localisation` : Région ou destination
+
+**RÈGLE SIMPLE :**
+- Si tu as **type + nombre_personnes + localisation** → `needs_clarification: false` (même si `duree` ou `activites` sont `null`)
+- Si une de ces 3 infos manque → `needs_clarification: true` + question spécifique pour l'info manquante
+- La `duree` et les `activites` sont **optionnelles** et ne déclenchent JAMAIS de clarification
+
+**PRIORITÉ des questions de clarification :**
+1. Si `localisation` manque → "Dans quelle région ou destination souhaitez-vous organiser l'événement ?"
+2. Si `type` manque → "Quel type d'événement recherchez-vous ? Séminaire, team-building, congrès, incentive ?"
+3. Si `nombre_personnes` manque → "Pour combien de personnes cet événement est-il prévu ?"
 

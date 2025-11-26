@@ -106,3 +106,4 @@ Le JSON généré respecte le format attendu par l'API APIDAE :
 - Réutilise l'infrastructure IA existante (Vercel AI SDK)
 - Compatible avec intégration WordPress (API call ou iframe)
 
+

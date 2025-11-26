@@ -4,3 +4,4 @@ export default function Home() {
   redirect("/b2b/apidae");
 }
 
+

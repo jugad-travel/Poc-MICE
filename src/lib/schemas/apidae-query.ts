@@ -36,7 +36,7 @@ export const ApidaeQuerySchema = z.object({
   clarification_questions: z
     .array(z.string())
     .optional()
-    .describe("Questions de clarification si ambiguïté détectée"),
+    .describe("Questions de clarification si ambiguïté détectée. DOIT être fourni si needs_clarification est true."),
 });
 
 export type ApidaeQuery = z.infer<typeof ApidaeQuerySchema>;

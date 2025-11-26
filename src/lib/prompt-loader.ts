@@ -10,7 +10,16 @@ export async function loadPrompt(
   try {
     let template = await fs.readFile(promptPath, "utf-8");
 
-    // Remplacement simple des variables
+    // Gestion des conditions {{#variable}} ... {{/variable}}
+    // Exemple: {{#hasPreviousContext}} ... {{/hasPreviousContext}}
+    const conditionRegex = /\{\{#(\w+)\}\}([\s\S]*?)\{\{\/\1\}\}/g;
+    template = template.replace(conditionRegex, (match, varName, content) => {
+      const value = variables[varName];
+      // Si la variable est truthy, on garde le contenu, sinon on le supprime
+      return value ? content : "";
+    });
+
+    // Remplacement simple des variables {{variable}}
     for (const [key, value] of Object.entries(variables)) {
       const placeholder = `{{${key}}}`;
       const replacement =
